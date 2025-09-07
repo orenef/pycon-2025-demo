@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IoT Trajectory Analysis: Comparative Routes</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        crossorigin=""></script>
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.26.1/full/pyodide.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/simplify-js@1.2.3/simplify.min.js"></script>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster/dist/MarkerCluster.Default.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster/dist/MarkerCluster.css" />
+    <script src="https://unpkg.com/leaflet.markercluster/dist/leaflet.markercluster.js"></script>
+
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #f0f2f5;
+            color: #333;
+        }
+        #sidebar {
+            width: 350px;
+            padding: 20px;
+            background-color: #fff;
+            border-right: 1px solid #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.05);
+            overflow-y: auto;
+        }
+        #map-container {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+        }
+        #map {
+            flex-grow: 1;
+            background-color: #e0e0e0;
+            border-radius: 8px;
+            overflow: hidden; /* Ensures map tiles stay within boundary */
+        }
+        h1, h2, h3 {
+            color: #2c3e50;
+            margin-top: 0;
+            margin-bottom: 15px;
+        }
+        .controls, .results {
+            background-color: #f9f9f9;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+        .controls label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+            color: #555;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .controls input[type="range"] {
+            width: calc(100% - 10px);
+            margin-bottom: 15px;
+            -webkit-appearance: none;
+            height: 8px;
+            background: #d3d3d3;
+            outline: none;
+            opacity: 0.7;
+            -webkit-transition: .2s;
+            transition: opacity .2s;
+            border-radius: 4px;
+        }
+        .controls input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #007bff;
+            cursor: pointer;
+        }
+        .controls input[type="range"]::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #007bff;
+            cursor: pointer;
+        }
+        .slider-value {
+            font-weight: normal;
+            color: #007bff;
+        }
+        .action-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .action-buttons button {
+            background-color: #007bff;
+            color: white;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: background-color 0.3s ease;
+        }
+        .action-buttons button:hover {
+            background-color: #0056b3;
+        }
+        .action-buttons button.disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+        #loading {
+            display: none;
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10000;
+            padding: 15px 25px;
+            background-color: #fff3cd;
+            border: 1px solid #ffeeba;
+            border-radius: 8px;
+            text-align: center;
+            color: #856404;
+            font-weight: bold;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            min-width: 300px;
+        }
+        #loading p {
+            margin: 0;
+        }
+        .results div {
+            margin-bottom: 8px;
+            padding: 8px;
+            background-color: #e9ecef;
+            border-radius: 4px;
+            color: #333;
+        }
+        .results span {
+            font-weight: bold;
+            color: #0056b3;
+        }
+        #fileUploadSection {
+            margin-top: 15px;
+            margin-bottom: 15px;
+            padding: 15px;
+            border: 1px dashed #a0a0a0;
+            border-radius: 8px;
+            background-color: #f0f8ff;
+            text-align: center;
+        }
+        #fileUploadSection label {
+            display: block;
+            margin-bottom: 10px;
+            font-weight: bold;
+            color: #333;
+        }
+       #fileUploadSection button {
+            background-color: #007bff;
+            color: white;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: background-color 0.3s ease;
+            width: 100%;
+        }
+        #fileUploadSection input[type="file"] {
+            display: block;
+            margin: 0 auto 10px auto;
+            border: 1px solid #ccc;
+            padding: 8px;
+            border-radius: 4px;
+            background-color: #fff;
+        }
+        #deviceList {
+            margin-top: 15px;
+            flex-grow: 1; /* Allows it to take remaining space */
+        }
+        .device-card {
+            border: 1px solid #d0d0d0;
+            border-radius: 8px;
+            padding: 8px;
+            margin-bottom: 8px;
+            background-color: #fff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            transition: all 0.2s ease-in-out;
+        }
+        .device-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.08);
+        }
+        .device-card h3 {
+            margin-top: 0;
+            margin-bottom: 3px;
+            color: #007bff;
+            font-size: 1.05em;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .device-card p {
+            margin: 0;
+            font-size: 0.85em;
+            color: #666;
+            line-height: 1.4;
+        }
+        .analysis-results-section {
+            margin-top: 4px;
+            padding-top: 4px;
+            border-top: 1px dashed #e0e0e0;
+        }
+        .analysis-results-section p {
+            margin: 1px 0;
+            font-size: 0.75em;
+        }
+        .analysis-results-section .label {
+            font-weight: bold;
+            color: #444;
+        }
+        .analysis-results-section .js-data {
+            color: #555;
+            background-color: #f0f8ff; /* Light blue background for JS */
+            padding: 2px 5px;
+            border-radius: 3px;
+            display: inline-block;
+        }
+        .analysis-results-section .py-data {
+            color: #555;
+            background-color: #fff0f5; /* Light pink background for Python */
+            padding: 2px 5px;
+            border-radius: 3px;
+            display: inline-block;
+        }
+
+        .device-controls {
+            display: none;
+            gap: 8px;
+            margin-top: 8px;
+            flex-wrap: wrap; /* Allows buttons to wrap on smaller screens */
+        }
+        .device-controls button {
+            padding: 6px 12px;
+            font-size: 0.8em;
+            border-radius: 4px;
+            background-color: #6c757d; /* Default for device-specific buttons */
+            color: white;
+            border: none;
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+        }
+        .device-controls button:hover {
+            background-color: #5a6268;
+        }
+        .device-controls button.toggle-visibility {
+            background-color: #17a2b8;
+        }
+        .device-controls button.toggle-visibility:hover {
+            background-color: #138496;
+        }
+        .device-controls button.remove-btn {
+            background-color: #dc3545;
+        }
+        .device-controls button.remove-btn:hover {
+            background-color: #c82333;
+        }
+    </style>
+</head>
+<body>
+    <div id="sidebar">
+        <h1>IoT Trajectory Analysis</h1>
+        <p>Compare JavaScript vs. Python (via WebAssembly) for complex IoT data analytics.</p>
+
+        <div id="loading">
+            <p>Loading Pyodide and dependencies (this may take a moment)...</p>
+        </div>
+
+        <div id="fileUploadSection">
+            <label for="jsonFileInput">Upload Device Trajectories (JSON):</label>
+            <input type="file" id="jsonFileInput" accept=".json">
+            <button id="uploadJsonBtn" class="action-buttons">Upload & Add Devices</button>
+        </div>
+
+        <div class="controls">
+            <h2>Common Analysis Parameters</h2>
+
+            <label for="meetingPhaseRatio">Meeting Phase Percent (for True Meeting Point): <span id="meetingPhaseRatioValue" class="slider-value">20%</span></label>
+            <input type="range" id="meetingPhaseRatio" min="0" max="100" value="20">
+
+            <label for="gridCellSize">Common Area Grid Cell Size (Degrees x 10000): <span id="gridCellSizeValue" class="slider-value">50</span></label>
+            <input type="range" id="gridCellSize" min="1" max="500" value="50">
+            <div class="action-buttons">
+                <button id="runJSBtn" disabled>Run Analysis (JavaScript)</button>
+            </div>
+            <h2>Python Analysis Parameters</h2>
+            <label for="windowLength">Savitzky-Golay Window Length: <span id="windowLengthValue" class="slider-value">21</span></label>
+            <input type="range" id="windowLength" min="3" max="101" value="21" step="2">
+
+            <label for="polyOrder">Savitzky-Golay Polynomial Order: <span id="polyOrderValue" class="slider-value">3</span></label>
+            <input type="range" id="polyOrder" min="1" max="10" value="3">
+
+            <div class="action-buttons">
+                <button id="runPyBtn" disabled>Run Analysis (Python+Wasm)</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="map-container">
+        <div id="map"></div>
+    </div>
+
+    <div id="sidebar">
+         <div class="results">
+            <h2>Overall Results (Last Run)</h2>
+            <div id="methodResult">Method: N/A</div>
+            <div id="timeResult">Total Analysis Time: <span>N/A</span></div>
+            <div id="rogResult">Average RoG (all devices): <span>N/A</span></div>
+        </div>
+        <div id="deviceList">
+        </div>
+    </div> 
+    <script type="text/javascript">
+        // Global variables for map and data
+        let myMap;
+        let pyodide;
+        let pyAnalyzeFunction;
+        let devicesData = []; // Stores all device raw and processed data
+
+        // Leaflet Layer Groups for easy toggling/clearing
+        // Separate layers for JS and Python smoothed paths
+        let smoothedPathsLayerJS = L.layerGroup();
+        let smoothedPathsLayerPython = L.layerGroup();
+
+        // Anomalies, meeting point, common area will show results from the LATEST run for simplicity,
+        // or prioritize Python results if both are available.
+        let anomaliesClusterLayer = L.markerClusterGroup(); 
+        let meetingPointLayer = L.layerGroup();
+        let commonAreaLayer = L.layerGroup();
+
+        // References to DOM elements (initialized in DOMContentLoaded)
+        let windowLengthSlider, windowLengthValue;
+        let polyOrderSlider, polyOrderValue;
+        let meetingPhaseRatioSlider, meetingPhaseRatioValue;
+        let gridCellSizeSlider, gridCellSizeValue;
+        let runPyBtn, runJSBtn;
+        let jsonFileInput, uploadJsonBtn;
+        let loadingMessage;
+        let rogResultDiv;
+        let timeResultDiv;
+        let methodResultDiv;
+        let deviceListDiv;
+
+        // --- Utility Functions ---
+
+        /** Generates a random hex color */
+        function generateRandomColor() {
+            const letters = '0123456789ABCDEF';
+            let color = '#';
+            for (let i = 0; i < 6; i++) {
+                color += letters[Math.floor(Math.random() * 16)];
+            }
+            return color;
+        }
+
+        /** Calculates Haversine distance between two lat/lon points in kilometers. */
+        function haversineDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371; // Radius of Earth in kilometers
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a =
+                Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return R * c; // Distance in km
+        }
+
+        /** Creates simple random walk data for a device, now with timestamps. */
+        function createRandomWalkData(numPoints = 50000, startLat = 32.0, startLon = 34.7, volatility = 0.00005) {
+            const data = [];
+            let currentLat = startLat;
+            let currentLon = startLon;
+            let currentTimestamp = Date.now() - (numPoints * 60 * 1000); // Start some time in the past
+            const timeIntervalMs = 60 * 1000; // 1 minute interval per point
+
+            for (let i = 0; i < numPoints; i++) {
+                currentLat += (Math.random() - 0.5) * volatility;
+                currentLon += (Math.random() - 0.5) * volatility;
+                data.push({ latitude: currentLat, longitude: currentLon, timestamp: currentTimestamp });
+                currentTimestamp += timeIntervalMs;
+            }
+            return data;
+        }
+
+        /**
+         * Parses a JSON string for device data.
+         * Expects an array of device objects, each with 'name', 'color' (optional), and 'rawData'.
+         * 'rawData' should be an array of {latitude, longitude, timestamp} objects.
+         */
+        function parseDeviceJson(jsonString) {
+            const parsedData = JSON.parse(jsonString);
+            if (!Array.isArray(parsedData)) {
+                throw new Error("JSON file must contain an array of device objects.");
+            }
+
+            const devices = [];
+            parsedData.forEach(deviceObj => {
+                if (!deviceObj.name || !Array.isArray(deviceObj.rawData)) {
+                    console.warn("Skipping malformed device object:", deviceObj);
+                    return;
+                }
+                const validRawData = deviceObj.rawData.filter(p => 
+                    typeof p.latitude === 'number' && typeof p.longitude === 'number' && typeof p.timestamp === 'number' && 
+                    !isNaN(p.latitude) && !isNaN(p.longitude) && !isNaN(p.timestamp)
+                );
+                if (validRawData.length === 0) {
+                    console.warn(`Device '${deviceObj.name}' has no valid trajectory points. Skipping.`);
+                    return;
+                }
+                devices.push({
+                    name: String(deviceObj.name),
+                    color: deviceObj.color || generateRandomColor(),
+                    rawData: validRawData,
+                    visible: true, // Default to visible
+
+                    // Nested objects to store results for each analysis method
+                    js: {
+                        smoothedData: null, smoothedLonData: null, smoothedTimestamps: null,
+                        rog: null, centerLat: null, centerLon: null, anomalies: null,
+                        trueMeetingPoint: null, visitedCells: null, analysisTime: null,
+                        totalDistanceKm: null, averageSpeedKmH: null, ran: false
+                    },
+                    py: {
+                        smoothedData: null, smoothedLonData: null, smoothedTimestamps: null,
+                        rog: null, centerLat: null, centerLon: null, anomalies: null,
+                        trueMeetingPoint: null, visitedCells: null, analysisTime: null,
+                        totalDistanceKm: null, averageSpeedKmH: null, ran: false
+                    }
+                });
+            });
+            return devices;
+        }
+
+        // --- Map Setup and Rendering ---
+
+        /** Initializes or updates the Leaflet map with all device data. */
+        function setupMap() {
+            if (!myMap) {
+                myMap = L.map('map').setView([32.0853, 34.7818], 10); // Default view (Tel Aviv)
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                }).addTo(myMap);
+
+                // Add separate layer groups to map
+                smoothedPathsLayerJS.addTo(myMap);
+                smoothedPathsLayerPython.addTo(myMap);
+                anomaliesClusterLayer.addTo(myMap);
+                meetingPointLayer.addTo(myMap);
+                commonAreaLayer.addTo(myMap);
+            }
+
+            // Clear all layers before redrawing
+            smoothedPathsLayerJS.clearLayers();
+            smoothedPathsLayerPython.clearLayers();
+            anomaliesClusterLayer.clearLayers(); // Anomalies are global for now
+            meetingPointLayer.clearLayers();     // Meeting points are global for now
+            commonAreaLayer.clearLayers();       // Common areas are global for now
+
+            const simplificationTolerance = 0.0005; // ~50 meters.
+
+            let allCoordsToFit = []; // Collects all coords for map fitting
+
+            devicesData.forEach(device => {
+                if (!device.visible) return; // Skip if not visible
+
+                const deviceColor = device.color;
+                const deviceName = device.name;
+
+                // --- Render Smoothed Paths ---
+                // Python paths (solid line)
+                if (device.py.ran && device.py.smoothedData && device.py.smoothedData.length > 0) {
+                    const smoothedPoints = device.py.smoothedData.map((lat, i) => ({ x: device.py.smoothedLonData[i], y: lat }));
+                    const simplifiedSmoothedCoords = simplify(smoothedPoints, simplificationTolerance, false).map(p => [p.y, p.x]);
+
+                    L.polyline(simplifiedSmoothedCoords, {
+                        color: deviceColor,
+                        weight: 4,
+                        opacity: 0.9,
+                        dashArray: null // Solid line for Python
+                    }).addTo(smoothedPathsLayerPython)
+                      .bindPopup(`<b>${deviceName} (Python Smoothed)</b><br>Rendered Points: ${simplifiedSmoothedCoords.length}`);
+                    allCoordsToFit = allCoordsToFit.concat(simplifiedSmoothedCoords);
+                }
+
+                // JS paths (dashed line)
+                if (device.js.ran && device.js.smoothedData && device.js.smoothedData.length > 0) {
+                    const smoothedPoints = device.js.smoothedData.map((lat, i) => ({ x: device.js.smoothedLonData[i], y: lat }));
+                    const simplifiedSmoothedCoords = simplify(smoothedPoints, simplificationTolerance, false).map(p => [p.y, p.x]);
+
+                    L.polyline(simplifiedSmoothedCoords, {
+                        color: deviceColor,
+                        weight: 4,
+                        opacity: 0.7, // Slightly less opaque for dashed
+                        dashArray: '10, 10' // Dashed line for JS
+                    }).addTo(smoothedPathsLayerJS)
+                      .bindPopup(`<b>${deviceName} (JS Smoothed)</b><br>Rendered Points: ${simplifiedSmoothedCoords.length}`);
+
+                    if (!device.py.ran) {
+                         allCoordsToFit = allCoordsToFit.concat(simplifiedSmoothedCoords);
+                    }
+                }
+
+                // --- Render Other Elements (prioritize Python results if available) ---
+                const currentResults = device.py.ran ? device.py : (device.js.ran ? device.js : null);
+
+                if (currentResults) {
+                    // RoG Circles and Center Points
+                    if (currentResults.rog !== null && currentResults.centerLat !== null && currentResults.centerLon !== null) {
+                        const rogInMeters = currentResults.rog * 1000; // Convert km to meters for Leaflet circle
+                        L.circle([currentResults.centerLat, currentResults.centerLon], {
+                            color: deviceColor,
+                            fillColor: deviceColor,
+                            fillOpacity: 0.1,
+                            radius: rogInMeters,
+                            weight: 1
+                        }).addTo(smoothedPathsLayerPython) // Add to Python layer for now, or new RoG layer
+                          .bindPopup(`<b>${deviceName}</b><br>RoG: ${currentResults.rog.toFixed(6)} km<br>Center: ${currentResults.centerLat.toFixed(4)}, ${currentResults.centerLon.toFixed(4)}`);
+                    }
+
+                    // Anomalies
+                    if (currentResults.anomalies && currentResults.anomalies.length > 0) {
+                        currentResults.anomalies.forEach(anomaly => {
+                            L.circleMarker([anomaly.latitude, anomaly.longitude], {
+                                radius: 6,
+                                color: 'red',
+                                fillColor: '#f03',
+                                fillOpacity: 0.8,
+                                weight: 2
+                            }).addTo(anomaliesClusterLayer)
+                              .bindPopup(`<b>Anomaly: ${deviceName}</b><br>Lat: ${anomaly.latitude.toFixed(4)}, Lon: ${anomaly.longitude.toFixed(4)}<br>Time: ${new Date(anomaly.timestamp).toLocaleString()}`);
+                        });
+                    }
+                }
+            });
+
+            // 3. True Meeting Point (Global)
+            // Use Python's meeting point if available for *any* visible device, else JS's
+            const allMeetingPointsForAvg = devicesData
+                .filter(d => d.visible)
+                .map(d => d.py.ran ? d.py.trueMeetingPoint : (d.js.ran ? d.js.trueMeetingPoint : null))
+                .filter(p => p !== null);
+
+            let globalMeetingLat = null;
+            let globalMeetingLon = null;
+
+            if (allMeetingPointsForAvg.length > 0) {
+                globalMeetingLat = allMeetingPointsForAvg.reduce((sum, p) => sum + p[0], 0) / allMeetingPointsForAvg.length;
+                globalMeetingLon = allMeetingPointsForAvg.reduce((sum, p) => sum + p[1], 0) / allMeetingPointsForAvg.length;
+
+                L.marker([globalMeetingLat, globalMeetingLon], {
+                    icon: L.divIcon({
+                        className: 'meeting-point-icon',
+                        html: '<div style="background-color: black; color: white; border-radius: 50%; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 1.3em;">M</div>',
+                        iconSize: [32, 32]
+                    })
+                }).addTo(meetingPointLayer)
+                  .bindPopup(`<b>Estimated True Meeting Point</b><br>Lat: ${globalMeetingLat.toFixed(4)}, Lon: ${globalMeetingLon.toFixed(4)}`);
+                
+                // Draw lines from individual meeting points to the global one
+                devicesData.forEach(device => {
+                    if (device.visible) {
+                        const individualMeetingPoint = device.py.ran ? device.py.trueMeetingPoint : (device.js.ran ? device.js.trueMeetingPoint : null);
+                        if (individualMeetingPoint) {
+                            L.polyline([
+                                individualMeetingPoint,
+                                [globalMeetingLat, globalMeetingLon]
+                            ], {
+                                color: 'darkgrey',
+                                weight: 1.5,
+                                opacity: 0.6,
+                                dashArray: '4, 4'
+                            }).addTo(meetingPointLayer);
+                        }
+                    }
+                });
+                allCoordsToFit.push([globalMeetingLat, globalMeetingLon]); // Include for map fitting
+            }
+
+            // 4. Common Area (Grid Cells) - Aggregate from all devices, prioritize Python
+            const allVisitedCells = new Set();
+            devicesData.forEach(device => {
+                if (device.visible) {
+                    const currentResults = device.py.ran ? device.py : (device.js.ran ? device.js : null);
+                    if (currentResults && currentResults.visitedCells) {
+                        currentResults.visitedCells.forEach(cell => allVisitedCells.add(JSON.stringify(cell)));
+                    }
+                }
+            });
+
+            if (allVisitedCells.size > 0) {
+                const currentGridCellSize = parseFloat(gridCellSizeSlider.value) / 10000;
+                allVisitedCells.forEach(cellStr => {
+                    const cell = JSON.parse(cellStr);
+                    L.rectangle([
+                        [cell[0], cell[1]],
+                        [cell[0] + currentGridCellSize, cell[1] + currentGridCellSize]
+                    ], {
+                        color: 'blue',
+                        fillColor: 'blue',
+                        fillOpacity: 0.05,
+                        weight: 1,
+                        opacity: 0.3
+                    }).addTo(commonAreaLayer);
+                });
+            }
+
+            // Fit map to all relevant coordinates if any exist
+            if (allCoordsToFit.length > 0) {
+                myMap.fitBounds(L.latLngBounds(allCoordsToFit), { padding: [50, 50] });
+            } else {
+                myMap.setView([32.0853, 34.7818], 10); // Fallback to default view
+            }
+        }
+
+        // --- Results Display and Device List Management ---
+
+        /** Updates the overall results display. */
+        function updateOverallResults(method, totalTimeMs) {
+            methodResultDiv.innerText = `Method: ${method}`;
+            if (typeof totalTimeMs === 'number' && isFinite(totalTimeMs)) {
+                timeResultDiv.innerHTML = `Total Analysis Time: <span>${totalTimeMs.toFixed(2)} ms</span>`;
+            } else {
+                timeResultDiv.innerHTML = `Total Analysis Time: <span>N/A</span>`;
+            }
+
+            let totalRog = 0;
+            let rogCount = 0;
+            devicesData.forEach(device => {
+                if (device.visible) {
+                    const currentResults = device.py.ran ? device.py : (device.js.ran ? device.js : null);
+                    if (currentResults && currentResults.rog !== null) {
+                        totalRog += currentResults.rog;
+                        rogCount++;
+                    }
+                }
+            });
+            const avgRog = rogCount > 0 ? totalRog / rogCount : 'N/A';
+            rogResultDiv.innerHTML = `Average RoG (all devices): <span>${typeof avgRog === 'number' ? avgRog.toFixed(6) + ' km' : avgRog}</span>`;
+        }
+
+        /** Renders or re-renders the list of loaded devices. */
+        function renderDeviceList() {
+            deviceListDiv.innerHTML = ''; // Clear existing list
+
+            if (devicesData.length === 0) {
+                const noDevices = document.createElement('p');
+                noDevices.style.textAlign = 'center';
+                noDevices.style.color = '#777';
+                noDevices.innerText = 'No devices loaded yet. Load example data or upload a JSON file!';
+                deviceListDiv.appendChild(noDevices);
+                return;
+            }
+
+            devicesData.forEach((device, index) => {
+                const deviceCard = document.createElement('div');
+                deviceCard.className = 'device-card';
+                deviceCard.innerHTML = `
+                    <h3>
+                        ${device.name}
+                        <span style="color: ${device.color};">&#9632;</span>
+                    </h3>
+                    <p>Total Raw Points: ${device.rawData ? device.rawData.length : 'N/A'}</p>
+                    
+                    <div class="analysis-results-section">
+                        <p><span class="label">JS Results:</span></p>
+                        <p class="js-data">RoG: ${device.js.rog !== null ? device.js.rog.toFixed(6) + ' km' : 'N/A'}</p>
+                        <p class="js-data">Dist: ${device.js.totalDistanceKm !== null ? device.js.totalDistanceKm.toFixed(2) + ' km' : 'N/A'}</p>
+                        <p class="js-data">Speed: ${device.js.averageSpeedKmH !== null ? device.js.averageSpeedKmH.toFixed(2) + ' km/h' : 'N/A'}</p>
+                        <p class="js-data">Time: ${device.js.analysisTime !== null ? device.js.analysisTime.toFixed(2) + ' ms' : 'N/A'}</p>
+                    </div>
+
+                    <div class="analysis-results-section">
+                        <p><span class="label">Python Results:</span></p>
+                        <p class="py-data">RoG: ${device.py.rog !== null ? device.py.rog.toFixed(6) + ' km' : 'N/A'}</p>
+                        <p class="py-data">Dist: ${device.py.totalDistanceKm !== null ? device.py.totalDistanceKm.toFixed(2) + ' km' : 'N/A'}</p>
+                        <p class="py-data">Speed: ${device.py.averageSpeedKmH !== null ? device.py.averageSpeedKmH.toFixed(2) + ' km/h' : 'N/A'}</p>
+                        <p class="py-data">Time: ${device.py.analysisTime !== null ? device.py.analysisTime.toFixed(2) + ' ms' : 'N/A'}</p>
+                    </div>
+
+                    <div class="device-controls">
+                        <button class="toggle-visibility" onclick="toggleDeviceVisibility(${index})">
+                            ${device.visible ? 'Hide on Map' : 'Show on Map'}
+                        </button>
+                        <button class="remove-btn" onclick="removeDevice(${index})">Remove</button>
+                    </div>
+                `;
+                deviceListDiv.appendChild(deviceCard);
+            });
+        }
+
+        /** Adds a new device to the global `devicesData` array. */
+        function addDevice(deviceObjects) {
+            const newDevices = Array.isArray(deviceObjects) ? deviceObjects : [deviceObjects];
+            
+            newDevices.forEach(newDevice => {
+                devicesData.push({
+                    name: newDevice.name,
+                    color: newDevice.color || generateRandomColor(),
+                    rawData: newDevice.rawData,
+                    visible: true,
+                    js: { ran: false, smoothedData: null, smoothedLonData: null, smoothedTimestamps: null, rog: null, centerLat: null, centerLon: null, anomalies: null, trueMeetingPoint: null, visitedCells: null, analysisTime: null, totalDistanceKm: null, averageSpeedKmH: null },
+                    py: { ran: false, smoothedData: null, smoothedLonData: null, smoothedTimestamps: null, rog: null, centerLat: null, centerLon: null, anomalies: null, trueMeetingPoint: null, visitedCells: null, analysisTime: null, totalDistanceKm: null, averageSpeedKmH: null }
+                });
+            });
+            renderDeviceList();
+            setupMap(); // Show map without smoothed data initially until analysis runs
+            console.log(`Added ${newDevices.length} new device(s). Total devices: ${devicesData.length}`);
+        }
+
+        /** Removes a device from the list and map. */
+        function removeDevice(index) {
+            if (confirm(`Are you sure you want to remove device "${devicesData[index].name}"?`)) {
+                devicesData.splice(index, 1);
+                renderDeviceList();
+                setupMap();
+                const currentMethodText = methodResultDiv.innerText.replace('Method: ', '');
+                const currentTimeString = timeResultDiv.querySelector('span').innerText.replace(' ms', '');
+                updateOverallResults(currentMethodText, parseFloat(currentTimeString));
+                console.log(`Device ${index + 1} removed. Total devices: ${devicesData.length}`);
+            }
+        }
+
+        /** Toggles visibility of a device on the map. */
+        function toggleDeviceVisibility(index) {
+            devicesData[index].visible = !devicesData[index].visible;
+            renderDeviceList(); // Update button text
+            setupMap(); // Re-render map with updated visibility
+            // Overall results might change if the visible devices change
+            const currentMethodText = methodResultDiv.innerText.replace('Method: ', '');
+            const currentTimeString = timeResultDiv.querySelector('span').innerText.replace(' ms', '');
+            updateOverallResults(currentMethodText, parseFloat(currentTimeString));
+        }
+
+        // --- JavaScript Analysis Implementation ---
+
+        /** Simple moving average smoothing for JavaScript. */
+        function simpleMovingAverage(data, windowSize) {
+            if (windowSize <= 0 || data.length === 0) return [...data];
+            const smoothed = new Array(data.length);
+            const halfWindow = Math.floor(windowSize / 2);
+            for (let i = 0; i < data.length; i++) {
+                let sum = 0;
+                let count = 0;
+                for (let j = -halfWindow; j <= halfWindow; j++) {
+                    if (data[i + j] !== undefined) {
+                        sum += data[i + j];
+                        count++;
+                    }
+                }
+                smoothed[i] = sum / count;
+            }
+            return smoothed;
+        }
+
+        /** JavaScript analysis function (simplified). */
+        async function runJavaScriptAnalysis() {
+            methodResultDiv.innerText = 'Method: JavaScript (Simplified)';
+            loadingMessage.style.display = 'block';
+            loadingMessage.querySelector('p').innerText = 'Running JavaScript analysis...';
+
+            runPyBtn.disabled = true; runPyBtn.classList.add('disabled');
+            runJSBtn.disabled = true; runJSBtn.classList.add('disabled');
+
+            const windowLength = parseInt(windowLengthSlider.value);
+            const meetingPhaseRatio = parseInt(meetingPhaseRatioSlider.value);
+            const gridCellSize = parseFloat(gridCellSizeSlider.value) / 10000;
+
+            let totalAnalysisTimeOverall = 0; // Cumulative time for all devices
+
+            for (let i = 0; i < devicesData.length; i++) {
+                const device = devicesData[i];
+                loadingMessage.querySelector('p').innerText =
+                    `Analyzing device ${i + 1} of ${devicesData.length} (JS): ${device.name}...`;
+
+                const start = performance.now();
+
+                const latitudes = device.rawData.map(p => p.latitude);
+                const longitudes = device.rawData.map(p => p.longitude);
+                const timestamps = device.rawData.map(p => p.timestamp);
+
+                // Smoothing (Simple Moving Average)
+                const smoothedLat = simpleMovingAverage(latitudes, windowLength);
+                const smoothedLon = simpleMovingAverage(longitudes, windowLength);
+                const smoothedTimestamps = timestamps; // Simplified: assume smoothed point retains original timestamp
+
+                // Radius of Gyration (RoG)
+                const centerLat = smoothedLat.reduce((sum, val) => sum + val, 0) / smoothedLat.length;
+                const centerLon = smoothedLon.reduce((sum, val) => sum + val, 0) / smoothedLon.length;
+
+                const squaredDistances = smoothedLat.map((lat, idx) =>
+                    (lat - centerLat)**2 + (smoothedLon[idx] - centerLon)**2
+                );
+                const rogDegrees = Math.sqrt(squaredDistances.reduce((sum, val) => sum + val, 0) / squaredDistances.length);
+                const rogKm = rogDegrees * 111.0; // Approx 111 km per degree of latitude/longitude near equator
+
+                // Anomaly Detection (Simple Threshold)
+                const anomalies = [];
+                const residualsLat = latitudes.map((lat, idx) => Math.abs(lat - smoothedLat[idx]));
+                const residualsLon = longitudes.map((lon, idx) => Math.abs(lon - smoothedLon[idx]));
+                const totalResidualsDistance = residualsLat.map((resLat, idx) => Math.sqrt(resLat**2 + residualsLon[idx]**2));
+                
+                const meanResidual = totalResidualsDistance.reduce((sum, val) => sum + val, 0) / totalResidualsDistance.length;
+                const anomalyThreshold = meanResidual * 3; // Simple threshold based on mean residual
+                totalResidualsDistance.forEach((dist, idx) => {
+                    if (dist > anomalyThreshold) {
+                        anomalies.push({ 
+                            latitude: latitudes[idx], 
+                            longitude: longitudes[idx], 
+                            timestamp: timestamps[idx], // Include timestamp
+                            index: idx 
+                        });
+                    }
+                });
+
+                // Calculate Total Distance Traveled and Average Speed
+                let totalDistanceKm = 0;
+                for (let j = 0; j < smoothedLat.length - 1; j++) {
+                    totalDistanceKm += haversineDistance(
+                        smoothedLat[j], smoothedLon[j],
+                        smoothedLat[j+1], smoothedLon[j+1]
+                    );
+                }
+
+                let averageSpeedKmH = 0;
+                if (smoothedTimestamps.length > 1) {
+                    const totalDurationMs = smoothedTimestamps[smoothedTimestamps.length - 1] - smoothedTimestamps[0];
+                    if (totalDurationMs > 0) {
+                        averageSpeedKmH = (totalDistanceKm / totalDurationMs) * (1000 * 60 * 60); // km/ms to km/h
+                    }
+                }
+
+                // True Meeting Point (Average of last X% of smoothed points)
+                const meetingPhaseStartIdx = Math.floor(smoothedLat.length * (1 - (meetingPhaseRatio / 100)));
+                let trueMeetingPoint = null;
+                if (smoothedLat.length > 0 && meetingPhaseStartIdx < smoothedLat.length) {
+                    const meetingLats = smoothedLat.slice(meetingPhaseStartIdx);
+                    const meetingLons = smoothedLon.slice(meetingPhaseStartIdx);
+                    if (meetingLats.length > 0) {
+                        trueMeetingPoint = [
+                            meetingLats.reduce((s,v)=>s+v,0)/meetingLats.length,
+                            meetingLons.reduce((s,v)=>s+v,0)/meetingLons.length
+                        ];
+                    }
+                }
+
+                // Visited Cells for Common Area
+                const visitedCells = new Set();
+                for (let j = 0; j < smoothedLat.length; j++) {
+                    const roundedLat = Math.floor(smoothedLat[j] / gridCellSize) * gridCellSize;
+                    const roundedLon = Math.floor(smoothedLon[j] / gridCellSize) * gridCellSize;
+                    visitedCells.add(JSON.stringify([roundedLat, roundedLon]));
+                }
+                const visitedCellsList = Array.from(visitedCells).map(JSON.parse);
+
+
+                const end = performance.now();
+                const timeTaken = end - start;
+                totalAnalysisTimeOverall += timeTaken;
+
+                // Store results in the 'js' sub-object
+                Object.assign(devicesData[i].js, {
+                    rog: rogKm,
+                    analysisTime: timeTaken,
+                    smoothedData: smoothedLat,
+                    smoothedLonData: smoothedLon,
+                    smoothedTimestamps: smoothedTimestamps,
+                    centerLat: centerLat,
+                    centerLon: centerLon,
+                    anomalies: anomalies,
+                    trueMeetingPoint: trueMeetingPoint,
+                    visitedCells: visitedCellsList,
+                    totalDistanceKm: totalDistanceKm,
+                    averageSpeedKmH: averageSpeedKmH,
+                    ran: true // Mark as run
+                });
+
+                // Yield control to browser to prevent UI freeze during long loops
+                await new Promise(resolve => setTimeout(resolve, 0)); 
+            }
+
+            updateOverallResults('JavaScript (Simplified)', totalAnalysisTimeOverall);
+            setupMap(); // Re-render map with updated data (including JS paths)
+            renderDeviceList(); // Update device list with new JS results
+            
+            loadingMessage.style.display = 'none';
+            loadingMessage.querySelector('p').innerText = 'Loading Pyodide and dependencies (this may take a moment)...'; // Reset
+            runPyBtn.disabled = false; runPyBtn.classList.remove('disabled');
+            runJSBtn.disabled = false; runJSBtn.classList.remove('disabled');
+        }
+
+        // --- Pyodide (Python via Wasm) Analysis Implementation ---
+
+        /** Initializes Pyodide and loads necessary Python packages. */
+        async function initializePyodide() {
+            loadingMessage.style.display = 'block';
+            loadingMessage.querySelector('p').innerText = 'Loading Pyodide...';
+            
+            pyodide = await loadPyodide({
+                indexURL: "https://cdn.jsdelivr.net/pyodide/v0.26.1/full/",
+            });
+
+            loadingMessage.querySelector('p').innerText = 'Loading Python packages (numpy, scipy, math)...';
+            await pyodide.loadPackage("numpy");
+            await pyodide.loadPackage("scipy");
+            loadingMessage.querySelector('p').innerText = 'Executing Python analysis code...';
+
+            // Python code for analysis
+            const pythonCode = `
+import numpy as np
+import math
+from js import Float64Array
+from scipy.signal import savgol_filter
+from scipy.spatial import distance
+
+# Haversine distance function in Python (km)
+def haversine_distance(lat1, lon1, lat2, lon2):
+    R = 6371  # Radius of Earth in kilometers
+    lat1_rad = math.radians(lat1)
+    lon1_rad = math.radians(lon1)
+    lat2_rad = math.radians(lat2)
+    lon2_rad = math.radians(lon2)
+
+    dlat = lat2_rad - lat1_rad
+    dlon = lon2_rad - lon1_rad
+
+    a = math.sin(dlat / 2)**2 + math.cos(lat1_rad) * math.cos(lat2_rad) * math.sin(dlon / 2)**2
+    c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+    return R * c
+
+def analyze_device_data_py(js_buffer, num_points, window_length, polyorder, meeting_phase_percent, grid_cell_size_degrees):
+    """
+    Analyzes IoT device trajectory data using NumPy and SciPy.
+    js_buffer: flattened array [lat1, lon1, ts1, lat2, lon2, ts2...]
+    - Smoothing with Savitzky-Golay filter.
+    - Calculates Radius of Gyration (RoG).
+    - Detects anomalies using IQR method.
+    - Estimates a 'True Meeting Point' from later trajectory.
+    - Identifies visited grid cells for common area analysis.
+    - Calculates total distance and average speed.
+    """
+    data_np = np.asarray(js_buffer).reshape((num_points, 3)) # Reshape to [[lat1, lon1, ts1], ...]
+
+    latitudes = data_np[:, 0]
+    longitudes = data_np[:, 1]
+    timestamps = data_np[:, 2] # Extract timestamps
+
+    # --- 1. Path Smoothing: Savitzky-Golay Filter ---
+    # Ensure window_length is odd and greater than polyorder
+    if window_length % 2 == 0:
+        window_length += 1
+    if window_length < polyorder + 2:
+        window_length = polyorder + 2
+        if window_length % 2 == 0: window_length += 1
+    # Ensure window_length doesn't exceed data length
+    if window_length > num_points:
+        window_length = num_points if num_points % 2 == 1 else num_points - 1
+        if window_length < 3: # Minimum for Savitzky-Golay
+            window_length = 3
+    
+    # Handle very short data gracefully
+    if num_points < 3 or window_length < 3: # Not enough points for smoothing
+        smoothed_lat = latitudes.tolist()
+        smoothed_lon = longitudes.tolist()
+        smoothed_timestamps = timestamps.tolist()
+    else:
+        try:
+            smoothed_lat = savgol_filter(latitudes, window_length, polyorder).tolist()
+            smoothed_lon = savgol_filter(longitudes, window_length, polyorder).tolist()
+            smoothed_timestamps = timestamps.tolist()
+        except ValueError as e:
+            print(f"Savitzky-Golay filter error: {e}. Falling back to original data for smoothing.")
+            smoothed_lat = latitudes.tolist()
+            smoothed_lon = longitudes.tolist()
+            smoothed_timestamps = timestamps.tolist()
+
+    # --- 2. Radius of Gyration (RoG) ---
+    center_lat = float(np.mean(smoothed_lat))
+    center_lon = float(np.mean(smoothed_lon))
+
+    # Calculate squared Euclidean distances from the center (in degrees)
+    squared_distances = (np.array(smoothed_lat) - center_lat)**2 + (np.array(smoothed_lon) - center_lon)**2
+    rog_degrees = np.sqrt(np.mean(squared_distances))
+    rog_km = float(rog_degrees * 111.0) # Approximate conversion to km
+
+    # --- 3. Anomaly Detection (IQR Method) ---
+    # Calculate Euclidean distance between raw and smoothed points
+    raw_points_np = np.stack((latitudes, longitudes), axis=-1)
+    smoothed_points_np = np.stack((np.array(smoothed_lat), np.array(smoothed_lon)), axis=-1)
+    
+    # Ensure both arrays have the same number of points
+    min_len = min(raw_points_np.shape[0], smoothed_points_np.shape[0])
+    raw_points_np = raw_points_np[:min_len]
+    smoothed_points_np = smoothed_points_np[:min_len]
+
+    anomalies = []
+    if min_len > 0:
+        residuals_distance = np.sqrt(np.sum((raw_points_np - smoothed_points_np)**2, axis=1))
+
+        # IQR method for outlier detection
+        Q1, Q3 = np.percentile(residuals_distance, [25, 75])
+        iqr = Q3 - Q1
+        upper_bound = Q3 + 1.5 * iqr # 1.5 * IQR rule for mild outliers
+
+        anomaly_indices = np.where(residuals_distance > upper_bound)[0]
+        for idx in anomaly_indices:
+            anomalies.append({
+                'latitude': float(latitudes[idx]), 
+                'longitude': float(longitudes[idx]), 
+                'timestamp': float(timestamps[idx]), # Include timestamp
+                'index': int(idx)
+            })
+    
+    # --- 4. Total Distance Traveled and Average Speed ---
+    total_distance_km = 0.0
+    for i in range(len(smoothed_lat) - 1):
+        total_distance_km += haversine_distance(
+            smoothed_lat[i], smoothed_lon[i],
+            smoothed_lat[i+1], smoothed_lon[i+1]
+        )
+    
+    average_speed_kmh = 0.0
+    if len(smoothed_timestamps) > 1:
+        # Timestamps are in milliseconds since epoch
+        total_duration_ms = smoothed_timestamps[-1] - smoothed_timestamps[0]
+        if total_duration_ms > 0:
+            # Convert total_distance_km (km) and total_duration_ms (ms) to km/h
+            average_speed_kmh = (total_distance_km / total_duration_ms) * (1000 * 60 * 60)
+            
+    # --- 5. True Meeting Point Calculation ---
+    meeting_phase_ratio = meeting_phase_percent / 100.0
+    meeting_phase_start_idx = int(len(smoothed_lat) * (1 - meeting_phase_ratio))
+
+    true_meeting_point = None
+    if len(smoothed_lat) > 0 and meeting_phase_start_idx < len(smoothed_lat):
+        smoothed_meeting_lat = smoothed_lat[meeting_phase_start_idx:]
+        smoothed_meeting_lon = smoothed_lon[meeting_phase_start_idx:]
+
+        if len(smoothed_meeting_lat) > 0:
+            true_meeting_point = [float(np.mean(smoothed_meeting_lat)), float(np.mean(smoothed_meeting_lon))]
+
+    # --- 6. Visited Cells for Common Area Calculation ---
+    visited_cells = set()
+    for i in range(len(smoothed_lat)):
+        rounded_lat = np.floor(smoothed_lat[i] / grid_cell_size_degrees) * grid_cell_size_degrees
+        rounded_lon = np.floor(smoothed_lon[i] / grid_cell_size_degrees) * grid_cell_size_degrees
+        visited_cells.add((rounded_lat, rounded_lon))
+    visited_cells_list = [[float(lat), float(lon)] for lat, lon in visited_cells]
+
+    return {
+        'rog': rog_km,
+        'smoothed_lat': smoothed_lat,
+        'smoothed_lon': smoothed_lon,
+        'smoothed_timestamps': smoothed_timestamps,
+        'center_lat': center_lat,
+        'center_lon': center_lon,
+        'anomalies': anomalies,
+        'true_meeting_point': true_meeting_point,
+        'visited_cells': visited_cells_list,
+        'total_distance_km': total_distance_km,
+        'average_speed_kmh': average_speed_kmh
+    }
+            `;
+            pyodide.runPython(pythonCode);
+            pyAnalyzeFunction = pyodide.globals.get('analyze_device_data_py');
+
+            loadingMessage.style.display = 'none';
+            loadingMessage.querySelector('p').innerText = 'Loading Pyodide and dependencies (this may take a moment)...'; 
+            
+            runPyBtn.disabled = false; runPyBtn.classList.remove('disabled');
+            runJSBtn.disabled = false; runJSBtn.classList.remove('disabled');
+
+            console.log("Pyodide and Python analysis function ready!");
+        }
+
+        /** Runs the analysis using Pyodide (Python via Wasm). */
+        async function runPyodideAnalysis() {
+            if (!pyodide || !devicesData.length || !pyAnalyzeFunction) {
+                console.error("Pyodide or Python analysis function not ready/data missing.");
+                alert("Pyodide or Python analysis function not ready. Please wait for loading or refresh the page.");
+                return;
+            }
+
+            methodResultDiv.innerText = 'Method: Python + Wasm';
+            loadingMessage.style.display = 'block';
+            loadingMessage.querySelector('p').innerText = 'Running Python analysis...';
+
+            runPyBtn.disabled = true; runPyBtn.classList.add('disabled');
+            runJSBtn.disabled = true; runJSBtn.classList.add('disabled');
+
+            const windowLength = parseInt(windowLengthSlider.value);
+            const polyOrder = parseInt(polyOrderSlider.value);
+            const meetingPhaseRatio = parseInt(meetingPhaseRatioSlider.value);
+            const gridCellSize = parseFloat(gridCellSizeSlider.value) / 10000;
+
+            let totalAnalysisTimeOverall = 0;
+
+            for (let i = 0; i < devicesData.length; i++) {
+                const device = devicesData[i];
+                loadingMessage.querySelector('p').innerText =
+                    `Analyzing device ${i + 1} of ${devicesData.length} (Python+Wasm): ${device.name}...`;
+
+                const minPointsForSG = Math.max(3, polyOrder + 2);
+                if (device.rawData.length < minPointsForSG) {
+                    console.warn(`Device ${device.name} has fewer raw points (${device.rawData.length}) than required for Savitzky-Golay (${minPointsForSG}). Skipping advanced analysis.`);
+                     Object.assign(devicesData[i].py, { // Still assign initial values to py object
+                        rog: null, analysisTime: 0, 
+                        smoothedData: device.rawData.map(p => p.latitude),
+                        smoothedLonData: device.rawData.map(p => p.longitude),
+                        smoothedTimestamps: device.rawData.map(p => p.timestamp), // Assign original timestamps as fallback
+                        centerLat: null, centerLon: null, anomalies: [], trueMeetingPoint: null, visitedCells: [],
+                        totalDistanceKm: 0, averageSpeedKmH: 0, ran: true
+                    });
+                    totalAnalysisTimeOverall += 0; // Add 0 for skipped device
+                    await new Promise(resolve => setTimeout(resolve, 0)); 
+                    continue;
+                }
+
+                const start = performance.now();
+                try {
+                    // Prepare data for Pyodide: Flatten array of {lat, lon, ts} to [lat1, lon1, ts1, lat2, lon2, ts2...]
+                    const latLonsTimestampsFlat = new Float64Array(device.rawData.length * 3);
+                    for (let j = 0; j < device.rawData.length; j++) {
+                        latLonsTimestampsFlat[j * 3] = device.rawData[j].latitude;
+                        latLonsTimestampsFlat[j * 3 + 1] = device.rawData[j].longitude;
+                        latLonsTimestampsFlat[j * 3 + 2] = device.rawData[j].timestamp;
+                    }
+
+                    const pyResult = await pyAnalyzeFunction(
+                        latLonsTimestampsFlat,
+                        device.rawData.length,
+                        windowLength,
+                        polyOrder,
+                        meetingPhaseRatio,
+                        gridCellSize
+                    );
+
+                    const result = pyResult.toJs({ dict_converter: Object.fromEntries });
+
+                    const end = performance.now();
+                    const timeTaken = end - start;
+                    totalAnalysisTimeOverall += timeTaken;
+                    console.log(`Python analysis for ${device.name} took ${timeTaken.toFixed(2)} ms`);
+
+                    Object.assign(devicesData[i].py, {
+                        rog: result.rog,
+                        analysisTime: timeTaken,
+                        smoothedData: result.smoothed_lat,
+                        smoothedLonData: result.smoothed_lon,
+                        smoothedTimestamps: result.smoothed_timestamps,
+                        centerLat: result.center_lat,
+                        centerLon: result.center_lon,
+                        anomalies: result.anomalies,
+                        trueMeetingPoint: result.true_meeting_point,
+                        visitedCells: result.visited_cells,
+                        totalDistanceKm: result.total_distance_km,
+                        averageSpeedKmH: result.average_speed_kmh,
+                        ran: true
+                    });
+
+                    await new Promise(resolve => setTimeout(resolve, 0)); 
+
+                } catch (error) {
+                    console.error(`Error running Python analysis for ${device.name}:`, error);
+                    alert(`Error during Python analysis for ${device.name}. Check console.`);
+                    devicesData[i].py.ran = true; 
+                    devicesData[i].py.analysisTime = null;
+                    break;
+                }
+            }
+            
+            updateOverallResults('Python + Wasm', totalAnalysisTimeOverall);
+            setupMap(); // Re-render map with updated data (including Python paths)
+            renderDeviceList(); // Update device list with new Python results
+            
+            loadingMessage.style.display = 'none';
+            runPyBtn.disabled = false; runPyBtn.classList.remove('disabled');
+            runJSBtn.disabled = false; runJSBtn.classList.remove('disabled');
+        }
+
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // Get DOM element references
+            windowLengthSlider = document.getElementById('windowLength');
+            windowLengthValue = document.getElementById('windowLengthValue');
+            polyOrderSlider = document.getElementById('polyOrder');
+            polyOrderValue = document.getElementById('polyOrderValue');
+            meetingPhaseRatioSlider = document.getElementById('meetingPhaseRatio');
+            meetingPhaseRatioValue = document.getElementById('meetingPhaseRatioValue');
+            gridCellSizeSlider = document.getElementById('gridCellSize');
+            gridCellSizeValue = document.getElementById('gridCellSizeValue');
+            runPyBtn = document.getElementById('runPyBtn');
+            runJSBtn = document.getElementById('runJSBtn');
+            jsonFileInput = document.getElementById('jsonFileInput');
+            uploadJsonBtn = document.getElementById('uploadJsonBtn');
+            loadingMessage = document.getElementById('loading');
+            rogResultDiv = document.getElementById('rogResult').querySelector('span');
+            timeResultDiv = document.getElementById('timeResult');
+            methodResultDiv = document.getElementById('methodResult');
+            deviceListDiv = document.getElementById('deviceList');
+
+            windowLengthValue.textContent = windowLengthSlider.value;
+            polyOrderValue.textContent = polyOrderSlider.value;
+            meetingPhaseRatioValue.textContent = `${meetingPhaseRatioSlider.value}%`;
+            gridCellSizeValue.textContent = gridCellSizeSlider.value;
+
+            windowLengthSlider.addEventListener('input', (e) => { windowLengthValue.textContent = e.target.value; });
+            polyOrderSlider.addEventListener('input', (e) => { polyOrderValue.textContent = e.target.value; });
+            meetingPhaseRatioSlider.addEventListener('input', (e) => { meetingPhaseRatioValue.textContent = `${e.target.value}%`; });
+            gridCellSizeSlider.addEventListener('input', (e) => { gridCellSizeValue.textContent = e.target.value; });
+
+            jsonFileInput.addEventListener('change', () => {
+                uploadJsonBtn.disabled = !jsonFileInput.files.length;
+            });
+
+            uploadJsonBtn.addEventListener('click', () => {
+                const file = jsonFileInput.files[0];
+                if (!file) {
+                    alert("Please select a JSON file to upload.");
+                    return;
+                }
+
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const newDevices = parseDeviceJson(e.target.result);
+                        if (newDevices.length > 0) {
+                            addDevice(newDevices);
+                            jsonFileInput.value = '';
+                        } else {
+                            alert("No valid device data found in the JSON file. Ensure each point has 'latitude', 'longitude', and 'timestamp'.");
+                        }
+                    } catch (error) {
+                        alert("Error parsing JSON file: " + error.message);
+                        console.error("JSON parsing error:", error);
+                    }
+                };
+                reader.onerror = (e) => {
+                    alert("Error reading file: " + e.target.error.name);
+                    console.error("File reading error:", e.target.error);
+                };
+                reader.readAsText(file);
+            });
+
+            runPyBtn.addEventListener('click', runPyodideAnalysis);
+            runJSBtn.addEventListener('click', runJavaScriptAnalysis);
+
+            // Initial map setup (empty) and Pyodide initialization
+            setupMap();
+            initializePyodide();
+            renderDeviceList(); // Render empty list on start
+            updateOverallResults('N/A', 'N/A'); // Ensure initial display is N/A
+        });
+    </script>
+</body>
+</html>
